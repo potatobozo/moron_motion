@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Poppins';font-weight:600;src:url(fonts/poppins-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Montserrat';font-weight:800;src:url(fonts/montserrat-latin-800-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#1b2340;font-family:'Poppins',sans-serif}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#1b2340}
+#c{position:absolute;left:0;top:0;width:1080px;height:1920px;display:block}
+#cap{z-index:5;position:absolute;left:40px;right:40px;top:262px;text-align:center;color:#fff;pointer-events:none;
+  text-shadow:0 4px 18px rgba(8,10,26,.75),0 2px 4px rgba(8,10,26,.8);transform-origin:50% 50%}
+#cap .l1{font-size:84px;white-space:nowrap;font-weight:600;line-height:1.16;letter-spacing:.5px}
+#cap .l2{font-size:57px;font-weight:600;line-height:1.25;margin-top:10px;color:#f4f6ff}
+#cap .y{color:#ffc400}
+#wm{position:absolute;right:36px;top:556px;color:rgba(255,255,255,.82);font-size:34px;font-weight:600;
+  text-shadow:0 2px 8px rgba(8,10,26,.7)}
+.pill{position:absolute;top:505px;padding:14px 34px;border-radius:999px;font-family:'Montserrat',sans-serif;
+  font-size:40px;font-weight:800;letter-spacing:2px;opacity:0}
+#labL{left:70px;background:#565b66;color:#e8eaee}
+#labR{right:70px;background:#ffc400;color:#23202a}
+#cta{position:absolute;left:50%;top:1400px;transform:translateX(-50%);background:#ffc400;color:#23202a;
+  padding:30px 56px;border-radius:999px;font-family:'Montserrat',sans-serif;font-size:46px;font-weight:800;
+  white-space:nowrap;box-shadow:0 14px 40px rgba(0,0,0,.45);opacity:0}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#divider{position:absolute;left:537px;top:0;width:6px;height:1920px;background:#fff;opacity:0}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="divider"></div>
+<div id="cap"><div class="l1"></div><div class="l2"></div></div>
+<div id="wm">@studiokamu</div>
+<div class="pill" id="labL">SEBELUM</div><div class="pill" id="labR">SESUDAH</div>
+<div id="cta">Simpan &amp; follow @studiokamu</div>
+<div id="flash"></div>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const SPEC = __SPEC__;
+const W=1080,H=1920,DUR=Number(document.getElementById('root').dataset.duration);
+const D=Math.PI/180, TAU=Math.PI*2;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,k)=>a+(b-a)*k;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+const easeOut=x=>1-(1-clamp(x))**3;
+const back=x=>{x=clamp(x)-1;return 1+2.7*x**3+1.7*x**2};
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+// ---------- renderer / lights : warm key upper-left, cool navy ambient, soft shadows
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
+renderer.setPixelRatio(1);renderer.setSize(W,H,false);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#1b2340');
+scene.fog=new THREE.Fog('#1b2340',15,28);
+const camera=new THREE.PerspectiveCamera(40,W/H,.1,80);
+const hemi=new THREE.HemisphereLight(0x8fa8e8,0x2a2f45,.62);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xffe3b0,1.95);key.position.set(-6,9,7);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-7,right:7,top:8,bottom:-3,near:1,far:30});
+key.shadow.bias=-.0004;key.shadow.normalBias=.03;key.shadow.radius=4;scene.add(key,key.target);
+const fill=new THREE.DirectionalLight(0x7d9bff,.5);fill.position.set(6,4,8);scene.add(fill);
+const lampLight=new THREE.PointLight(0xffd98a,18,9,1.8);lampLight.position.set(1.62,3.1,.8);scene.add(lampLight);
+const greyMat=new THREE.MeshStandardMaterial({color:0x767d8a,roughness:.95});
+
+// ---------- helpers
+const mat=(c,r=.78)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
+const basic=c=>new THREE.MeshBasicMaterial({color:c});
+function add(p,geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0){
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx*D,ry*D,rz*D);
+  o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
+const sph=(r,w=28,h=22)=>new THREE.SphereGeometry(r,w,h);
+const rbox=(w,h,d,r=.06)=>new RoundedBoxGeometry(w,h,d,3,r);
+function limb(p,x1,y1,z1,x2,y2,z2,r,m){ // capsule between two points (real contact at both ends)
+  const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2),d=b.clone().sub(a),len=d.length();
+  const o=add(p,new THREE.CapsuleGeometry(r,Math.max(.01,len-2*r),6,14),m);
+  o.position.copy(a).add(b).multiplyScalar(.5);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return o;}
+
+// Smooth tapered limb segment (lathe): radius matched at the joint pivot
+// (y=0 top pivot / y=-len joint) so two segments union into ONE smooth
+// tube. Rigging is the internal pivot; no joint balls, no bumps, no ridge.
+function seg(p,pts,m){
+  const v=pts.map(q=>new THREE.Vector2(q[0],q[1]));
+  return add(p,new THREE.LatheGeometry(v,24),m);}
+// ---------- environment: flat apartment blocks, grid windows
+const world=new THREE.Group();scene.add(world);
+function building(x,w,h,c,z,litSeed){
+  const g=new THREE.Group();g.position.set(x,0,z);world.add(g);
+  add(g,new THREE.BoxGeometry(w,h,.5),mat(c,.92),0,h/2,0);
+  const R=rng(litSeed),cols=Math.max(2,Math.round(w/.95)),rows=Math.floor(h/1.05);
+  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const lit=R()<.34;
+    const win=add(g,new THREE.PlaneGeometry(.5,.6),
+      lit?new THREE.MeshBasicMaterial({color:new THREE.Color('#e8cf9a').multiplyScalar(.85)}):basic('#26304f'),
+      -w/2+(i+.5)*(w/cols),.8+j*1.02,.27);
+    win.castShadow=false;}
+  return g;}
+building(0,4.9,8.6,'#b99a6e',-3.6,11);
+building(-3.35,2.6,5.8,'#c96a34',-3.3,23);
+building(3.35,2.6,6.6,'#c97a5e',-3.3,37);
+
+// ground: sidewalk + wet asphalt + lane mark + fake wet reflections
+add(world,new THREE.BoxGeometry(16,.12,3.4),mat('#9a8d7c',.95),0,-.06,-1.1).castShadow=false;
+add(world,new THREE.BoxGeometry(16,.1,7),mat('#4a4a55',.6),0,-.11,3.6).castShadow=false;
+add(world,new THREE.BoxGeometry(1.7,.02,.13),basic('#e8e6da'),0,.005,2.5).castShadow=false;
+for(const [x,c,w] of [[-0.92,'#d97b36',.85],[0.92,'#e3b23c',.85],[1.62,'#ffd98a',.5]]){
+  const r=add(world,new THREE.PlaneGeometry(w,1.9),
+    new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.13}),x,.012,1.15,-90);
+  r.castShadow=false;r.receiveShadow=false;}
+
+// tree blob left, street lamp right
+const tree=new THREE.Group();tree.position.set(-1.78,0,-1.5);world.add(tree);
+add(tree,new THREE.CylinderGeometry(.09,.12,1.5,10),mat('#4a3527'),0,.75,0);
+for(const [x,y,z,r] of [[0,1.95,0,.78],[-.55,1.6,.1,.55],[.55,1.65,-.05,.58],[0,2.45,-.1,.6]])
+  add(tree,sph(r),mat('#4e9b3a',.9),x,y,z);
+const lamp=new THREE.Group();lamp.position.set(1.62,0,-.1);world.add(lamp);
+add(lamp,new THREE.CylinderGeometry(.05,.06,3.3,10),mat('#2c2f3a',.6),0,1.65,0);
+const bulb=add(lamp,sph(.17),new THREE.MeshBasicMaterial({color:new THREE.Color('#ffd98a').multiplyScalar(1.7)}),0,3.32,0);
+bulb.castShadow=false;
+add(lamp,new THREE.ConeGeometry(.3,.22,18),mat('#2c2f3a',.6),0,3.52,0);
+
+// ---------- shelter: teal roof, posts, bench, glass back, HALTE sign
+const shelter=new THREE.Group();shelter.position.z=-.85;world.add(shelter);
+add(shelter,rbox(4.5,.16,1.25,.05),mat('#2e7d74',.7),0,3.02,0);
+add(shelter,rbox(4.5,.09,1.3,.03),mat('#245f58',.7),0,2.92,0);
+for(const x of [-2.05,2.05]) add(shelter,new THREE.CylinderGeometry(.055,.055,2.95,12),mat('#333845',.55),x,1.48,-.42);
+const glass=add(shelter,new THREE.PlaneGeometry(4.1,1.7),
+  new THREE.MeshStandardMaterial({color:0xbfe0ea,transparent:true,opacity:.16,roughness:.15}),0,1.75,-.45);
+glass.castShadow=false;
+add(shelter,rbox(3.4,.13,.55,.04),mat('#c47a35',.8),0,.92,-.18);
+for(const x of [-1.45,1.45]) add(shelter,new THREE.BoxGeometry(.16,.86,.45),mat('#3a3f4d',.7),x,.45,-.18);
+// blue bus sign behind glass (partially occluded, like reference)
+function textPlate(txt,w,h,bg,fg,fontPx){
+  const cv=document.createElement('canvas');cv.width=512;cv.height=Math.round(512*h/w);
+  const g=cv.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,cv.width,cv.height);
+  g.fillStyle=fg;g.font=`800 ${fontPx}px Montserrat, sans-serif`;g.textAlign='center';g.textBaseline='middle';
+  g.fillText(txt,cv.width/2,cv.height/2+4);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex}));}
+const busSign=textPlate('BUS',1.5,.5,'#4a6fa5','#ffffff',150);
+busSign.position.set(.55,2.05,-.5);shelter.add(busSign);
+const halte=new THREE.Group();halte.position.set(-.3,3.34,.1);shelter.add(halte);
+add(halte,rbox(1.78,.54,.1,.03),mat('#e3b23c',.65),0,0,-.03);
+const halteTxt=textPlate('HALTE',1.7,.47,'#e3b23c','#23202a',126);
+halteTxt.position.z=.03;halte.add(halteTxt);
+
+// ---------- clothing TEXTURES (surface detail painted, never geometry)
+// User root cause 2027-01-01: vest/stripe/pocket/plaid built as 3D boxes
+// caused the white/green belly-box defect. All clothing pattern now lives
+// in a 1024 canvas texture on the torso lathe UVs. Torso mesh is rotated
+// PI about Y so lathe u=0.5 is front-centre and the UV seam sits at back.
+// Lathe v is profile-point index (not arc length), so paint Y is mapped
+// through each profile's (y,v) pairs below.
+function clothCanvas(paint){
+  const cv=document.createElement('canvas');cv.width=cv.height=1024;
+  paint(cv.getContext('2d'));
+  const tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  tex.wrapS=THREE.RepeatWrapping;
+  return tex;
+}
+const vMap=pairs=>y=>{ // profile y -> canvas Y
+  for(let i=1;i<pairs.length;i++){const [y0,v0]=pairs[i-1],[y1,v1]=pairs[i];
+    if(y<=y1)return (1-(v0+(v1-v0)*clamp((y-y0)/(y1-y0))))*1024;}
+  return 0;};
+const YA=vMap([[0,.167],[.12,.333],[.55,.5],[.88,.667],[1.02,.833],[1.06,1]]);
+const YB=vMap([[.34,.2],[.5,.4],[.88,.6],[1.02,.8],[1.06,1]]);
+function rr(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);}
+function sideShade(g,dark){ // soften silhouette sides (u .25/.75) + back seam
+  for(const x of [256,768]){const gr=g.createLinearGradient(x-90,0,x+90,0);
+    gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(.5,dark);gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr;g.fillRect(x-90,0,180,1024);}
+}
+function speckle(g,seed,n,alpha){const R=rng(seed);g.fillStyle=`rgba(60,30,10,${alpha})`;
+  for(let i=0;i<n;i++)g.fillRect(R()*1024,R()*1024,2,2);}
+function pocket(g,x,y,w,h,stroke,fill){
+  rr(g,x,y,w,h,14);g.fillStyle=fill;g.fill();
+  g.lineWidth=4.5;g.strokeStyle=stroke;g.stroke();
+  g.beginPath();g.moveTo(x+4,y+h*.3);g.lineTo(x+w-4,y+h*.3);
+  g.lineWidth=5;g.stroke();}
+const coatTex=clothCanvas(g=>{ // A: orange coat, teal centre front
+  const gr=g.createLinearGradient(0,120,0,900);
+  gr.addColorStop(0,'#e58a42');gr.addColorStop(.55,'#d97b36');gr.addColorStop(1,'#c96a2c');
+  g.fillStyle=gr;g.fillRect(0,0,1024,1024);
+  sideShade(g,'rgba(90,40,10,.20)');
+  // teal centre-front panel, slight taper, neckline to hem
+  const yT=YA(1.04),yH=YA(0);
+  g.beginPath();g.moveTo(486,yT);g.lineTo(538,yT);g.lineTo(544,yH);g.lineTo(480,yH);g.closePath();
+  const tg=g.createLinearGradient(480,0,544,0);
+  tg.addColorStop(0,'#256a62');tg.addColorStop(.5,'#2e7d74');tg.addColorStop(1,'#256a62');
+  g.fillStyle=tg;g.fill();
+  g.lineWidth=6;g.strokeStyle='#1d4f49';g.stroke();
+  // gold collar trim arc + pendant (reference chain read)
+  g.beginPath();g.ellipse(512,YA(.92),132,58,0,Math.PI*.1,Math.PI*.9);
+  g.lineWidth=15;g.strokeStyle='#8a5a14';g.stroke();
+  g.beginPath();g.ellipse(512,YA(.92),132,58,0,Math.PI*.1,Math.PI*.9);
+  g.lineWidth=8;g.strokeStyle='#e3b23c';g.stroke();
+  g.beginPath();g.arc(512,YA(.92)+60,16,0,TAU);g.fillStyle='#e3b23c';g.fill();
+  g.lineWidth=4;g.strokeStyle='#8a5a14';g.stroke();
+  // snaps down teal panel
+  for(const y of [.78,.6,.42,.24]){g.beginPath();g.arc(512,YA(y),9,0,TAU);
+    g.fillStyle='#17423d';g.fill();}
+  pocket(g,356,YA(.43),88,YA(.27)-YA(.43),'#8a4a1e','rgba(160,80,30,.35)');
+  pocket(g,580,YA(.43),88,YA(.27)-YA(.43),'#8a4a1e','rgba(160,80,30,.35)');
+  // hem stitch
+  g.beginPath();g.setLineDash([16,12]);g.moveTo(300,YA(.07));g.lineTo(724,YA(.07));
+  g.lineWidth=5;g.strokeStyle='rgba(122,58,20,.75)';g.stroke();g.setLineDash([]);
+  speckle(g,41,900,.05);
+});
+const vestTex=clothCanvas(g=>{ // B: cream vest, brown centre opening
+  const gr=g.createLinearGradient(0,120,0,900);
+  gr.addColorStop(0,'#f1e7d2');gr.addColorStop(.6,'#ece0c8');gr.addColorStop(1,'#ddd0b2');
+  g.fillStyle=gr;g.fillRect(0,0,1024,1024);
+  sideShade(g,'rgba(120,90,50,.18)');
+  // brown shirt opening: wide V at neck narrowing to hem
+  const yT=YB(1.03),yH=YB(.34);
+  g.beginPath();g.moveTo(476,yT);g.lineTo(548,yT);g.lineTo(532,yH);g.lineTo(492,yH);g.closePath();
+  const bg=g.createLinearGradient(470,0,554,0);
+  bg.addColorStop(0,'#5d3d26');bg.addColorStop(.5,'#6e4a2f');bg.addColorStop(1,'#5d3d26');
+  g.fillStyle=bg;g.fill();
+  g.lineWidth=7;g.strokeStyle='#4a3018';g.stroke();
+  // vest edge stitching parallel to opening
+  g.setLineDash([14,11]);g.lineWidth=5;g.strokeStyle='rgba(122,90,50,.8)';
+  g.beginPath();g.moveTo(454,yT+16);g.lineTo(470,yH-14);g.stroke();
+  g.beginPath();g.moveTo(570,yT+16);g.lineTo(554,yH-14);g.stroke();g.setLineDash([]);
+  // painted buttons along vest edge
+  for(const y of [.82,.66,.5]){const x=556-(0.82-y)*28;
+    g.beginPath();g.arc(x,YB(y),13,0,TAU);g.fillStyle='#c9973f';g.fill();
+    g.lineWidth=4;g.strokeStyle='#7a5518';g.stroke();
+    g.fillStyle='#7a5518';g.beginPath();g.arc(x,YB(y),3.5,0,TAU);g.fill();}
+  pocket(g,344,YB(.65),92,YB(.52)-YB(.65),'#8a6a42','rgba(190,165,120,.35)');
+  pocket(g,588,YB(.65),92,YB(.52)-YB(.65),'#8a6a42','rgba(190,165,120,.35)');
+  // armhole seams
+  g.lineWidth=6;g.strokeStyle='rgba(122,90,50,.65)';
+  for(const x of [292,732]){g.beginPath();g.ellipse(x,YB(.86),34,86,0,0,TAU);g.stroke();}
+  // hem line
+  g.beginPath();g.moveTo(290,YB(.4));g.lineTo(734,YB(.4));
+  g.lineWidth=6;g.strokeStyle='rgba(122,90,50,.7)';g.stroke();
+  speckle(g,97,700,.04);
+});
+const sarongTex=clothCanvas(g=>{ // plaid painted, seamless in u
+  g.fillStyle='#33415e';g.fillRect(0,0,1024,1024);
+  const gr=g.createLinearGradient(0,0,0,1024);
+  gr.addColorStop(0,'rgba(255,255,255,.10)');gr.addColorStop(1,'rgba(0,0,0,.18)');
+  g.fillStyle=gr;g.fillRect(0,0,1024,1024);
+  g.strokeStyle='rgba(150,175,215,.55)';g.lineWidth=3;
+  for(let x=0;x<=1024;x+=64){g.beginPath();g.moveTo(x,0);g.lineTo(x,1024);g.stroke();}
+  g.strokeStyle='rgba(110,135,180,.5)';g.lineWidth=2;
+  for(let x=32;x<1024;x+=64){g.beginPath();g.moveTo(x,0);g.lineTo(x,1024);g.stroke();}
+  g.strokeStyle='rgba(150,175,215,.5)';g.lineWidth=3;
+  for(const y of [210,470,730]){g.beginPath();g.moveTo(0,y);g.lineTo(1024,y);g.stroke();}
+  g.fillStyle='rgba(20,28,48,.55)';g.fillRect(0,0,1024,86);       // waistband
+  g.fillStyle='rgba(20,28,48,.4)';g.fillRect(0,938,1024,86);      // hem
+  speckle(g,53,600,.05);
+});
+
+// ---------- chibi character rig (~2.6 tall, head ~44% of height)
+function makeChar(cfg){
+  const root=new THREE.Group();root.position.set(cfg.x,0,cfg.z||0);world.add(root);
+  const body=new THREE.Group();root.add(body);
+  const skin=mat(cfg.skin,.62);
+  // LEGS — two-segment rig, INTERNAL pivots only (user correction
+  // 2026-12-31: rigging, not knee/hip bumps). Thigh and shin capsules share
+  // the SAME radius and both end hemispheres centre on the knee pivot, so
+  // the union silhouette is one smooth tube; the bend reads from the
+  // segment angle only. Hip end embeds in the garment.
+  const legs={};
+  for(const s of [-1,1]){
+    const hip=new THREE.Group();hip.position.set(s*.19,.60,0);body.add(hip);
+    seg(hip,[[.001,-.315],[.075,-.295],[.105,-.24],[.115,-.12],[.12,0],[.11,.06],[.06,.10],[.001,.11]],mat(cfg.legs,.85)); // thigh, hip->knee .24
+    const knee=new THREE.Group();knee.position.set(0,-.24,0);hip.add(knee);
+    seg(knee,[[.001,-.27],[.06,-.255],[.088,-.20],[.098,-.10],[.105,0],[.095,.05],[.055,.085],[.001,.095]],mat(cfg.shin||cfg.legs,.82)); // shin, knee->ankle .20
+    add(knee,rbox(.3,.17,.46,.08),mat(cfg.shoes,.7),s*.01,-.275,.07); // shoe on shin end, sole y=0
+    if(cfg.sandal) add(knee,rbox(.32,.05,.5,.02),mat('#e8e2d2',.9),s*.01,-.335,.07);
+    legs[s<0?'L':'R']={hip,knee};
+  }
+  // torso garment: bell / coat silhouette (lathe)
+  const torso=new THREE.Group();torso.position.y=.42;body.add(torso);
+  const prof=cfg.torsoProf.map(p=>new THREE.Vector2(p[0],p[1]));
+  const torsoMat=new THREE.MeshStandardMaterial({
+    map:cfg.torsoTex==='vest'?vestTex:coatTex,roughness:.82,metalness:0});
+  const torsoMesh=add(torso,new THREE.LatheGeometry(prof,48),torsoMat,0,0,0);
+  torsoMesh.rotation.y=Math.PI; // u=0.5 front-centre, UV seam at back
+  // Clothing detail is TEXTURE only (see clothCanvas): no stripe/vest/
+  // pocket geometry anywhere on the belly.
+  if(cfg.sarong){ // plaid sarong: painted texture, no stripe geometry
+    const sar=new THREE.Mesh(new THREE.CylinderGeometry(.44,.5,.52,48,1,true),
+      new THREE.MeshStandardMaterial({map:sarongTex,roughness:.92,metalness:0}));
+    sar.position.y=.52;sar.rotation.y=Math.PI;
+    sar.castShadow=true;sar.receiveShadow=true;body.add(sar);
+  }
+  // ARMS — two-segment rig, INTERNAL pivots only (user correction
+  // 2026-12-31: rigging, not elbow/shoulder bumps). Upper arm and forearm
+  // capsules share the SAME radius and material, end hemispheres centred
+  // on the elbow pivot: one smooth sleeve silhouette shoulder-to-wrist,
+  // bend reads from segment angle only. Shoulder pivot x=.40 sits inside
+  // the torso surface so the capsule top stays embedded at any angle.
+  const arms={};
+  for(const s of [-1,1]){
+    const sh=new THREE.Group();sh.position.set(s*.40,1.34,.02);body.add(sh);
+    seg(sh,[[.001,-.375],[.075,-.355],[.108,-.30],[.118,-.15],[.128,0],[.12,.07],[.07,.115],[.001,.13]],mat(cfg.sleeve,.82)); // upper arm, shoulder->elbow .30
+    const elbow=new THREE.Group();elbow.position.set(0,-.30,0);sh.add(elbow);
+    seg(elbow,[[.001,-.345],[.065,-.325],[.092,-.28],[.102,-.14],[.108,0],[.10,.06],[.06,.10],[.001,.11]],mat(cfg.sleeve,.82)); // forearm, elbow->hand .28
+    const hand=add(elbow,sph(.135),skin,0,-.28,0);hand.scale.set(1,1.1,1); // mitten hand
+    arms[s<0?'L':'R']={sh,elbow,hand};
+  }
+  // NECK — one smooth tapered column, torso top into the skull, no collar
+  // blob. Head pivots at neck base; skull overlaps the column top so
+  // yaw/pitch/bob never opens a gap.
+  add(body,new THREE.CylinderGeometry(.15,.185,.46,18),skin,0,1.48,0);
+  const head=new THREE.Group();head.position.y=1.52;body.add(head);
+  const skull=add(head,sph(.62,36,28),skin,0,.52,0);skull.scale.set(1,.96,.94);
+  // face: big oval dot eyes + specular, tiny nose, blush, mouths
+  const eyes={};
+  for(const s of [-1,1]){
+    const e=new THREE.Group();e.position.set(s*.23,.56,.545);head.add(e);
+    const white=add(e,sph(.105),mat('#ffffff',.35),0,0,-.012);white.scale.set(.92,1.28,.5);white.castShadow=false;
+    const pupil=add(e,sph(.062),mat('#17130f',.3),0,-.01,.038);pupil.scale.set(1,1.35,.55);pupil.castShadow=false;
+    const spec=add(e,sph(.024),basic('#ffffff'),.028,.045,.075);spec.castShadow=false;
+    eyes[s<0?'L':'R']=e;
+    const bl=add(head,sph(.11),new THREE.MeshStandardMaterial({color:0xe88a6a,transparent:true,opacity:.55,roughness:1}),
+      s*.38,.34,.5);bl.scale.set(1,.62,.3);bl.castShadow=false;
+  }
+  const nose=add(head,sph(.045),mat(cfg.skin,.55),0,.42,.6);nose.scale.set(1,.8,.7);
+  const mouthSmile=add(head,new THREE.TorusGeometry(.085,.02,8,20,Math.PI),mat('#5a3226',.6),0,.32,.565,0,0,180);
+  mouthSmile.castShadow=false;
+  const mouthO=add(head,new THREE.TorusGeometry(.055,.026,8,20),mat('#7a3524',.6),0,.3,.575);
+  mouthO.castShadow=false;mouthO.visible=false;
+  const brows={};
+  for(const s of [-1,1]){
+    const b=add(head,rbox(.15,.035,.03,.015),mat('#241a12',.8),s*.23,.78,.55,0,0,s*-8);
+    b.castShadow=false;brows[s<0?'L':'R']=b;
+  }
+  if(cfg.mustache) for(const s of [-1,1]){
+    const m=add(head,sph(.11),mat('#d8d5cc',.95),s*.1,.335,.56,0,0,s*-18);
+    m.scale.set(1.25,.42,.45);m.castShadow=false;
+  }
+  return {root,body,torso,head,arms,legs,eyes,mouthSmile,mouthO,brows,cfg};
+}
+
+// LEFT: deep-brown skin, bubble-curly hair, burnt-orange coat, teal sleeves
+const A=makeChar({x:-0.92,skin:'#6b3f26',legs:'#3a2c22',shin:'#634631',shoes:'#2e2119',
+  torso:'#d97b36',torsoTex:'coat',sleeve:'#2e7d74',
+  torsoProf:[[.02,0],[.46,0],[.5,.12],[.46,.55],[.4,.88],[.3,1.02],[.02,1.06]]});
+{
+  // Full bubble afro, simple construction: solid base cap (guarantees zero
+  // scalp gaps) + evenly distributed bubble curls sitting on the cap.
+  // Cap is an ellipsoid shell shifted back/up so the face protrudes clear;
+  // theta cut ends it at ear/mouth level on sides and back.
+  const hairM=mat('#241610',.78);
+  const capC=[0,.60,-.10],capR=[.63,.67,.62];
+  const cap=add(A.head,new THREE.SphereGeometry(1,40,28,0,TAU,0,2.02),hairM,...capC);
+  cap.scale.set(...capR);
+  const R=rng(7),spots=[];
+  const onCap=(dx,dy,dz,r)=>spots.push([
+    capC[0]+dx*capR[0]*.97,capC[1]+dy*capR[1]*.97,capC[2]+dz*capR[2]*.97,r]);
+  // Fibonacci/golden-angle distribution over the cap: even coverage, no
+  // random clumps or bare patches. Front-low directions are the face.
+  const N=98,GA=Math.PI*(3-Math.sqrt(5));
+  for(let i=0;i<N;i++){
+    const dy=1-(i/(N-1))*1.38;              // cos(theta): top -> below equator
+    const rr=Math.sqrt(Math.max(0,1-dy*dy)),th=i*GA;
+    const dx=Math.cos(th)*rr,dz=Math.sin(th)*rr;
+    if(dz>.45&&dy<.58) continue;            // face opening / hairline
+    if(dy<-.34) continue;                   // cap rim
+    onCap(dx,dy,dz,.18+R()*.045);
+  }
+  // Hairline row framing the forehead, above the brows (brow y=.78).
+  for(let i=0;i<9;i++){
+    const a=(i/8-.5)*1.9;                  // azimuth across the front
+    onCap(Math.sin(a)*.82,.60,Math.cos(a)*.82,.16+R()*.03);
+  }
+  // Rim row: sides full down to ear level, back full. Front skipped.
+  for(let i=0;i<26;i++){
+    const th=i/26*TAU,dx=Math.cos(th)*.94,dz=Math.sin(th)*.94;
+    if(dz>.55) continue;
+    onCap(dx,-.24,dz,.17+R()*.04);
+  }
+  for(const [x,y,z,r] of spots) add(A.head,sph(r,18,14),hairM,x,y,z);
+}
+// RIGHT: elderly, grey bun + side hair, blue beanie, plain brown shirt, plaid sarong, sandals, mustard umbrella
+const B=makeChar({x:0.92,skin:'#b07a4e',legs:'#8a5f3a',shin:'#b07a4e',shoes:'#7a5230',sandal:true,
+  torso:'#6e4a2f',torsoTex:'vest',sarong:true,sleeve:'#6e4a2f',mustache:true,
+  torsoProf:[[.02,.34],[.42,.34],[.46,.5],[.42,.88],[.32,1.02],[.02,1.06]]});
+{
+  const grey=mat('#d8d5cc',.95);
+  for(const s of [-1,1]){const h=add(B.head,sph(.2),grey,s*.55,.48,-.05);h.scale.set(.55,1.1,.9);}
+  add(B.head,sph(.17),grey,0,1.12,-.28); // bun peeking under umbrella
+  const beanieM=mat('#4a6fa5',.92);
+  const dome=add(B.head,new THREE.SphereGeometry(.66,36,20,0,TAU,0,Math.PI*.46),beanieM,0,.7,0);
+  dome.scale.set(1,.92,.96);
+  const brim=add(B.head,new THREE.CylinderGeometry(.655,.665,.17,36,1,true),mat('#3d5f8f',.95),0,.95,0);
+  brim.scale.z=.96;
+  for(let i=0;i<28;i++){const a=i/28*TAU; // knit ribs on brim
+    add(B.head,new THREE.BoxGeometry(.025,.16,.025),mat('#33527e',.95),Math.sin(a)*.66,.95,Math.cos(a)*.635);}
+  add(B.head,sph(.09),mat('#5d82b8',.95),0,1.32,0); // pom
+}
+// umbrella: pivot at grip point; B's near hand planted on the shaft (contact), far arm rests
+const umbrella=new THREE.Group();umbrella.position.set(.72,1.18,.42);world.add(umbrella);
+{
+  add(umbrella,new THREE.CylinderGeometry(.034,.034,1.95,10),mat('#3a2c22',.6),0,.8,0);
+  const hook=add(umbrella,new THREE.TorusGeometry(.09,.026,8,18,Math.PI),mat('#3a2c22',.6),.09,-.16,0,0,180);
+  const canopyProf=[[.02,.42],[.3,.38],[.6,.27],[.86,.1],[.96,0]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const canopy=add(umbrella,new THREE.LatheGeometry(canopyProf,36),new THREE.MeshStandardMaterial({color:0xe3b23c,roughness:.72,emissive:0x7a5a12,emissiveIntensity:.38}),0,1.62,0);
+  canopy.material.side=THREE.DoubleSide;
+  for(let i=0;i<8;i++){const a=i/8*TAU;
+    limb(umbrella,0,2.0,0,Math.sin(a)*.94,1.63,Math.cos(a)*.94,.012,mat('#b98a24',.7));}
+  add(umbrella,sph(.05),mat('#8a6a1c',.6),0,2.08,0);
+}
+// B holds the umbrella with the REAL rigged left arm: two-bone IK puts the
+// mitten hand centre exactly on the shaft (grip target in body space),
+// elbow pole down-out so the elbow bend reads clearly. No planted arm.
+const _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),
+      _q1=new THREE.Quaternion(),_down=new THREE.Vector3(0,-1,0);
+function solveArmIK(arm,shoulderPos,target,pole){
+  const L1=.30,L2=.28; // shoulder->elbow, elbow->hand centre
+  _v1.copy(target).sub(shoulderPos);
+  const d=Math.min(_v1.length(),L1+L2-.01);_v1.normalize();
+  const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));
+  _v2.copy(pole).addScaledVector(_v1,-pole.dot(_v1)).normalize(); // pole perp to axis
+  _v3.copy(shoulderPos).addScaledVector(_v1,a).addScaledVector(_v2,h); // elbow position
+  const upper=_v3.clone().sub(shoulderPos).normalize();
+  const fore=target.clone().sub(_v3).normalize();
+  arm.sh.quaternion.setFromUnitVectors(_down,upper);
+  _q1.copy(arm.sh.quaternion).invert();
+  arm.elbow.quaternion.setFromUnitVectors(_down,fore.applyQuaternion(_q1));
+}
+
+// ---------- rain: instanced thin streaks, recycled purely by t
+const RAIN=340,rainMesh=new THREE.InstancedMesh(
+  new THREE.BoxGeometry(.011,.3,.011),
+  new THREE.MeshBasicMaterial({color:0xcfe0ff,transparent:true,opacity:.34}),RAIN);
+rainMesh.castShadow=false;rainMesh.receiveShadow=false;rainMesh.frustumCulled=false;scene.add(rainMesh);
+const rainSeed=[];{const R=rng(99);for(let i=0;i<RAIN;i++)rainSeed.push([(R()-.5)*11,R()*7.5,-2.5+R()*5.5,.85+R()*.5]);}
+const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,.16)),
+  _s=new THREE.Vector3(1,1,1),_p=new THREE.Vector3();
+function setRain(t,amp){
+  for(let i=0;i<RAIN;i++){const [x,y0,z,sp]=rainSeed[i];
+    const y=7.2-(((y0+t*4.6*sp)%7.5)+7.5)%7.5;
+    _p.set(x+(7.2-y)*.16*.55,y,z);_s.set(1,amp,1);
+    _m4.compose(_p,_q,_s);rainMesh.setMatrixAt(i,_m4);}
+  rainMesh.instanceMatrix.needsUpdate=true;
+}
+
+// ---------- captions (Indonesian, one yellow keyword, upper third)
+const CAPS=[
+ [0,1.8,"Animasi <span class='y'>ini</span>","tadinya <span class='y'>kaku</span> begini."],
+ [1.8,3.0,"Sebut <span class='y'>6 hal</span> ini","jangan cuma “bikin lebih <span class='y'>hidup</span>”"],
+ [3.0,5.0,"<span class='y'>1/6</span> Idle Motion","napas, kedip, goyang halus"],
+ [5.0,7.0,"<span class='y'>2/6</span> Camera Orbit","kamera jalan terus, nggak reset"],
+ [7.0,9.5,"<span class='y'>3/6</span> Reaction Beat","nengok dulu, baru kaget"],
+ [9.5,11.0,"<span class='y'>4/6</span> Camera Shake","guncangan makin kecil"],
+ [11.0,12.8,"<span class='y'>5/6</span> Lightning Flicker","kilat petir dua kali"],
+ [12.8,16.0,"<span class='y'>6/6</span> Shot Variation","wide→medium→close, tanpa cut"],
+ [16.0,18.8,"<span class='y'>Sebelum</span> vs sesudah",""],
+ [18.8,21.0,"Jadi lebih <span class='y'>hidup</span>",""],
+];
+const capEl=document.getElementById('cap'),capL1=capEl.querySelector('.l1'),capL2=capEl.querySelector('.l2');
+const flashEl=document.getElementById('flash'),ctaEl=document.getElementById('cta');
+const labL=document.getElementById('labL'),labR=document.getElementById('labR'),divEl=document.getElementById('divider');
+let capIdx=-1;
+
+// ---------- pose / timeline (pure function of t)
+function blink(t,off){const c=(t+off)%2.9;return c<.13?Math.sin(c/.13*Math.PI):0;}
+function poseChar(C,t,o){
+  const {idle=1,shock=0,headYaw=0,headPitch=0,jump=0,wob=0,phase=0,armRaise=0,
+         lookUp=0,gesture=0,crouch=0,air=0,holdGrip=null,blinkAmp=1}=o;
+  const br=Math.sin(t*2.1+phase)*idle;
+  // LEGS: hip flex forward + knee flex backward (anatomical). Idle slight
+  // bend + weight shift, anticipation/landing crouch, tucked knees in air.
+  // Body drop compensates bend geometry so soles stay planted when grounded.
+  const sway=Math.sin(t*1.05+phase)*idle;
+  let dropSum=0;
+  for(const s of [-1,1]){
+    const leg=C.legs[s<0?'L':'R'];
+    const wobble=(s<0?sway:-sway)*3.5;                       // weight shift deg
+    const hipFlex=(3+4*idle+wobble)+crouch*38+air*34;               // thigh forward
+    const kneeFlex=(4+5*idle+wobble)+crouch*46+air*84;              // shin back rel. thigh
+    leg.hip.rotation.set(-hipFlex*D,s*4*D,s*(5+crouch*24+air*7)*D);
+    leg.knee.rotation.set(kneeFlex*D,0,-s*(crouch*20+air*6)*D);
+    dropSum+=.24*(1-Math.cos(hipFlex*D))+.275*(1-Math.cos((kneeFlex-hipFlex)*D));
+  }
+  const grounded=1-clamp(jump*5);
+  C.body.position.y=jump-(dropSum/2)*grounded;
+  const bodyY=C.body.position.y;
+  C.body.rotation.z=(sway*.022)+wob;
+  C.torso.scale.set(1+.018*br,1+.022*br,1+.018*br);
+  C.head.position.y=1.52+.018*br; // neck overlap absorbs bob; no jump detach
+  C.head.rotation.set((headPitch-lookUp*14+Math.sin(t*1.4+phase)*1.6*idle-shock*7+crouch*6)*D,
+    headYaw*D,(Math.sin(t*.9+phase)*2.2*idle+wob*160)*D);
+  const bl=blink(t,phase)*blinkAmp;
+  for(const e of [C.eyes.L,C.eyes.R]) e.scale.set(1+shock*.32,(1-bl*.92)*(1+shock*.3),1);
+  C.mouthO.visible=shock>.35;C.mouthSmile.visible=shock<=.35;
+  const ms=1+shock*.5;C.mouthO.scale.set(ms,ms,1);
+  for(const s of [-1,1]) C.brows[s<0?'L':'R'].position.y=.78+shock*.09;
+  // ARMS: shoulder swing + elbow flex (forearm forward/up, anatomical).
+  // Idle: both elbows visibly bent; gesture arm bends 50-70deg pointing.
+  // Shock: arms up WITH elbow bend (goalpost), never straight sticks.
+  const g=gesture*(0.72+0.28*Math.sin(t*2.3+phase))*idle;
+  for(const s of [-1,1]){
+    const arm=C.arms[s<0?'L':'R'];
+    if(holdGrip&&s<0) continue; // IK below owns this arm
+    const isGesture=s>0;
+    const restShZ=s*(.22+.10*idle+(isGesture?.50*g:0))+Math.sin(t*1.6+phase+(s>0?1:0))*.06*idle;
+    const restShX=-.15-(isGesture?.30*g:.05*idle);
+    const restElX=-(.10+.30*idle+(isGesture?.35*g:0));                 // elbow flex
+    const restElZ=-s*(.16+.34*idle+(isGesture?.80*g:0));               // forearm in/up
+    const k=clamp(armRaise);
+    arm.sh.rotation.set(lerp(restShX,-.50,k),0,lerp(restShZ,s*2.42,k));
+    arm.elbow.rotation.set(lerp(restElX,-.62,k),0,lerp(restElZ,-s*.48,k));
+  }
+  if(holdGrip){ // real rigged arm, hand centre locked on umbrella shaft
+    solveArmIK(C.arms.L,new THREE.Vector3(-.40,1.34,.02),holdGrip,
+      new THREE.Vector3(-.95,-1,.20));
+  }
+  return bodyY;
+}
+// ---------- v5 CONTINUOUS camera: ONE journey over 21s, never resets.
+// Keys: [t, azimuthDeg, distance, height, lookY, lookX]. Azimuth is
+// monotonic left->right (-28..+28); distance/height/lookAt ride the same
+// monotone-cubic spline, so no technique boundary can snap or cut.
+// Shake (9.5-11) is jitter added ON TOP of this moving path only.
+const CAMKEYS=[
+ [0.0,-28.0, 9.95,2.72,2.10,0.00],
+ [1.8,-25.0, 9.45,2.62,2.05,0.00],
+ [3.0,-22.0, 8.95,2.52,2.00,0.00],
+ [5.0,-17.0, 8.45,2.50,1.98,0.00],
+ [7.0, -9.0, 8.25,2.72,2.04,0.00],
+ [9.5, -2.0, 8.10,2.42,1.96,0.00],
+ [11.0, 1.5, 8.70,2.55,2.00,0.00],
+ [12.8, 5.5, 9.40,2.68,2.08,0.00],
+ [14.4,10.0, 7.90,2.38,1.98,0.05],
+ [15.4,12.3, 7.00,2.42,2.04,0.00],
+ [16.0,14.0, 7.20,2.42,2.03,0.00],
+ [17.2,17.5, 8.15,2.42,2.00,0.00],
+ [18.8,21.5, 7.90,2.36,2.00,0.00],
+ [21.0,28.0, 7.50,2.32,2.02,0.00],
+];
+// Fritsch-Carlson monotone cubic tangents per channel (no overshoot,
+// azimuth derivative stays >= 0 everywhere).
+const CAMTAN=CAMKEYS[0].map((_,c)=>{
+  if(c===0) return null;
+  const n=CAMKEYS.length,d=[];
+  for(let i=0;i<n-1;i++) d.push((CAMKEYS[i+1][c]-CAMKEYS[i][c])/(CAMKEYS[i+1][0]-CAMKEYS[i][0]));
+  const m=[d[0]];
+  for(let i=1;i<n-1;i++) m.push(d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2);
+  m.push(d[n-2]);
+  for(let i=0;i<n-1;i++){
+    if(d[i]===0){m[i]=0;m[i+1]=0;continue;}
+    const a=m[i]/d[i],b=m[i+1]/d[i],q=a*a+b*b;
+    if(q>9){const tau=3/Math.sqrt(q);m[i]=tau*a*d[i];m[i+1]=tau*b*d[i];}
+  }
+  return m;
+});
+function camAt(t){
+  t=clamp(t,0,21);
+  let i=0;while(i<CAMKEYS.length-2&&t>CAMKEYS[i+1][0])i++;
+  const t0=CAMKEYS[i][0],h=CAMKEYS[i+1][0]-t0,u=(t-t0)/h;
+  const h00=2*u**3-3*u**2+1,h10=u**3-2*u**2+u,h01=-2*u**3+3*u**2,h11=u**3-u**2;
+  const out=[t];
+  for(let c=1;c<6;c++)
+    out.push(h00*CAMKEYS[i][c]+h10*h*CAMTAN[c][i]+h01*CAMKEYS[i+1][c]+h11*h*CAMTAN[c][i+1]);
+  return out; // [t, azimuthDeg, distance, height, lookY, lookX]
+}
+window.__camAt=camAt;
+
+function renderAt(t){
+  // beat envelopes (21s continuous; every phase is a function of the
+  // same global t, nothing restarts at a technique boundary)
+  const alive=smooth(1.65,2.05,t);                    // grey frozen -> colour alive
+  const frozen=t<1.8;
+  const idleAmp=smooth(1.7,2.7,t);                    // idle ramps in, never switches
+  const gestureAmp=smooth(2.5,3.4,t);
+  const shockT=8.55, shockK=clamp((t-shockT)/.34);
+  const shock=(t>shockT&&t<9.7)?back(shockK)*(1-smooth(9.15,9.65,t)):0;
+  const shockB=(t>shockT+.09&&t<9.75)?back(clamp((t-shockT-.09)/.34))*(1-smooth(9.2,9.7,t)):0;
+  const jumpA=(t>shockT&&t<shockT+.62)?Math.sin(clamp((t-shockT)/.62)*Math.PI)*.34:0;
+  const jumpB=(t>shockT+.09&&t<shockT+.66)?Math.sin(clamp((t-shockT-.09)/.57)*Math.PI)*.16:0;
+  const headTurnA=40*smooth(7.9,8.35,t)*(1-smooth(8.55,8.8,t)); // anticipation BEFORE shock
+  const shakeEnv=t>9.55?Math.exp(-(t-9.55)*1.9)*clamp((t-9.55)/.05):0;
+  const flash=Math.max(
+    Math.exp(-Math.abs(t-11.45)*22),Math.exp(-Math.abs(t-11.85)*20))*(t>11.0&&t<12.8?1:0);
+  const lookUp=smooth(11.35,11.55,t)*(1-smooth(12.2,12.65,t));
+  const wipe=smooth(16.0,16.7,t)*(1-smooth(18.1,18.8,t)); // split wipe over moving camera
+  const labK=smooth(16.45,16.9,t)*(1-smooth(18.05,18.55,t));
+
+  // knee work: anticipation crouch -> tucked air -> landing crouch settle
+  const airA=jumpA/.34, airB=jumpB/.16;
+  const crouchA=Math.max(.38*smooth(8.35,8.53,t)*(1-smooth(8.55,8.72,t)),
+                         smooth(9.05,9.27,t)*(1-smooth(9.5,9.95,t)));
+  const crouchB=.75*smooth(9.2,9.42,t)*(1-smooth(9.62,10.05,t));
+  const grip=new THREE.Vector3(-.20,1.18+clamp(shockB)*.07,.42); // B body space
+  const cam=camAt(t), az=cam[1];
+  // heads drift with the travelling camera (continuous, faces stay readable)
+  poseChar(A,t,{idle:idleAmp,shock:clamp(shock),
+    headYaw:headTurnA+(Math.sin(t*.55)*7+az*.40)*idleAmp,
+    jump:jumpA,phase:0,armRaise:clamp(shock),gesture:gestureAmp,
+    crouch:crouchA,air:airA,wob:shakeEnv*Math.sin(t*38)*.05,lookUp,blinkAmp:alive});
+  const bodyYB=poseChar(B,t,{idle:.8*idleAmp,shock:clamp(shockB)*.55,
+    headYaw:(-4+Math.sin(t*.5+2)*5+az*.35)*idleAmp,
+    jump:jumpB,phase:2.1,armRaise:clamp(shockB)*.8,gesture:0,
+    crouch:crouchB,air:airB,holdGrip:grip,
+    wob:shakeEnv*Math.sin(t*38+1)*.04,lookUp,blinkAmp:alive});
+  umbrella.position.set(.92+grip.x,bodyYB+grip.y,grip.z);
+  umbrella.rotation.z=Math.sin(t*1.3)*.02*idleAmp+shakeEnv*Math.sin(t*34)*.06+clamp(shockB)*.1;
+  umbrella.rotation.x=Math.sin(t*.9+1)*.015*idleAmp;
+  halte.rotation.z=shakeEnv*Math.sin(t*30)*.03;
+  setRain(t,lerp(.55,1,alive));
+  rainMesh.material.opacity=lerp(.18,.34,alive);
+
+  // camera: spline path + shake jitter on top (underlying direction kept)
+  const dist=cam[2],cy=cam[3],ly=cam[4],lx=cam[5];
+  const cx=Math.sin(az*D)*dist, cz=Math.cos(az*D)*dist;
+  const shx=shakeEnv*Math.sin(t*47)*.14, shy=shakeEnv*Math.cos(t*53)*.11;
+  camera.position.set(cx+shx,cy+shy,cz);
+  camera.lookAt(lx+shx*.4,ly+shy*.4,0);
+  camera.rotateZ((shakeEnv*Math.sin(t*41)*1.6)*D);
+  camera.updateMatrixWorld();
+  window.__camNow=cam;
+
+  // grey statues before alive; split = grey wipe over the SAME moving camera
+  hemi.intensity=.62+flash*2.4;key.intensity=1.95+flash*3.0;
+  flashEl.style.opacity=(flash*.34).toFixed(3);
+  renderer.setScissorTest(false);
+  scene.overrideMaterial=frozen?greyMat:null;
+  renderer.render(scene,camera);
+  scene.overrideMaterial=null;
+  if(wipe>.001&&!frozen){
+    const bx=Math.round(540*wipe);
+    renderer.setScissorTest(true);
+    renderer.setViewport(0,0,W,H);renderer.setScissor(0,0,bx,H);
+    scene.overrideMaterial=greyMat;
+    renderer.render(scene,camera);
+    scene.overrideMaterial=null;
+    renderer.setScissorTest(false);
+    divEl.style.left=(bx-3)+'px';
+  }
+  divEl.style.opacity=(wipe>.001&&wipe<.999||labK>.5?Math.max(wipe,labK):0).toFixed(2);
+  labL.style.opacity=labR.style.opacity=labK.toFixed(2);
+  const labPop=back(clamp((t-16.5)/.4));
+  labL.style.transform=`scale(${labPop})`;labR.style.transform=`scale(${labPop})`;
+
+  // captions
+  let idx=CAPS.findIndex(c=>t>=c[0]&&t<c[1]);if(idx<0)idx=CAPS.length-1;
+  if(idx!==capIdx){capIdx=idx;capL1.innerHTML=CAPS[idx][2];capL2.innerHTML=CAPS[idx][3];
+    capL2.style.display=CAPS[idx][3]?'block':'none';}
+  const [t0,t1]=CAPS[idx];
+  const pop=back(clamp((t-t0)/.32)), fade=idx===0?1-smooth(t1-.14,t1,t):idx===CAPS.length-1?smooth(t0,t0+.12,t):Math.min(smooth(t0,t0+.12,t),1-smooth(t1-.14,t1,t));
+  capEl.style.opacity=fade.toFixed(3);
+  capEl.style.transform=`scale(${(.86+.14*pop).toFixed(3)}) translateY(${((1-pop)*16).toFixed(1)}px)`;
+  const ctaK=back(clamp((t-19.05)/.45))*(t>=18.8?1:0);
+  ctaEl.style.opacity=clamp(ctaK).toFixed(3);
+  ctaEl.style.transform=`translateX(-50%) scale(${Math.max(.01,ctaK).toFixed(3)})`;
+}
+window.addEventListener('hf-seek',e=>renderAt(e.detail.time));
+renderAt(window.__hfThreeTime||0);
+</script>
+</div>
+</body></html>
